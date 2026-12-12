@@ -132,6 +132,10 @@ try {
         $container.resources.limits.memory -eq '32Mi') 'Workload environment or resources were not applied'
     $pods = @(Api GET "/api/v1/namespaces/$namespace/pods")
     Assert ($pods.Count -eq 2 -and @($pods | Where-Object status -eq Running).Count -eq 2) 'Expected 2 Running Pods'
+    $filteredPods = @(Api GET "/api/v1/namespaces/$namespace/pods?name=$($pods[0].name)")
+    Assert ($filteredPods.Count -eq 1 -and $filteredPods[0].name -eq $pods[0].name) 'Expected the Pod name filter to return one match'
+    $noMatches = @(Api GET "/api/v1/namespaces/$namespace/pods?name=nonexistent-pod")
+    Assert ($noMatches.Count -eq 0) 'Expected no Pods for an unmatched name filter'
     Assert (@(Api GET $appsPath).Count -eq 1) 'Expected exactly one App in the list response'
     Write-Host "PASS 1 POST HTTP 202, App $($ready.phase) $($ready.readyReplicas)/2, ClusterIP $($service.spec.clusterIP), Pods $($pods.name -join ', ')"
 
