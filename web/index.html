@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KubePilot 控制台</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, "Microsoft YaHei", sans-serif; color: #172e2b; background: #f2f6f4; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid #087e64; outline-offset: 3px; }
+    dialog::backdrop { background: rgb(8 31 27 / 60%); }
+    .field { box-sizing: border-box; width: 100%; border: 1px solid #b8cdc5; border-radius: .55rem; background: #fff; padding: .55rem .7rem; font: inherit; color: inherit; }
+    .button { padding: .55rem .85rem; border-radius: .55rem; font-size: .875rem; font-weight: 650; cursor: pointer; }
+    .button:disabled { opacity: .55; cursor: wait; }
+    .primary { border: 1px solid #12604e; background: #12604e; color: #fff; }
+    .primary:hover:not(:disabled) { background: #0d4c3e; }
+    .secondary { border: 1px solid #b8cdc5; background: #fff; color: #184f43; }
+    .secondary:hover:not(:disabled) { background: #e8f3ef; }
+    .panel { border: 1px solid #dbe8e1; border-radius: 1rem; background: #fff; box-shadow: 0 2px 5px rgb(14 49 40 / 4%); }
+    th, td { padding: .85rem 1rem; text-align: left; }
+    td { border-top: 1px solid #e8efeb; }
+    .badge { display: inline-block; padding: .25rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 650; white-space: nowrap; background: #edf1ef; color: #425b54; }
+    .badge.good { background: #dcf5e9; color: #115b41; }
+    .badge.waiting { background: #fdf0cf; color: #784f0f; }
+    .badge.bad { background: #fce8e7; color: #9b302b; }
+    .error { color: #a12626; }
+  </style>
+</head>
+<body>
+  <header class="bg-[#102e28] text-white">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-5 px-5 py-5 md:px-8">
+      <div class="flex items-center gap-3">
+        <span aria-hidden="true" class="grid size-10 place-items-center rounded-xl bg-[#aee9cb] font-mono font-bold text-[#102e28]">KP</span>
+        <span class="text-lg font-semibold tracking-tight">KubePilot</span>
+      </div>
+      <nav aria-label="控制台导航" class="flex flex-wrap gap-5 text-sm text-[#cde9dd]">
+        <a class="hover:underline" href="#nodes">集群概览</a>
+        <a class="hover:underline" href="#pods">Pod 监控</a>
+        <a class="hover:underline" href="#apps">应用管理</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl space-y-6 px-5 py-8 md:px-8">
+    <div class="flex flex-wrap items-end justify-between gap-5">
+      <h1 class="text-3xl font-bold tracking-tight md:text-4xl">集群控制台</h1>
+      <form id="scope-form" class="flex flex-wrap items-end gap-2">
+        <label class="text-sm font-semibold">Namespace
+          <input class="field mt-1 block sm:w-44" id="namespace" value="default" required maxlength="63"
+            pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" spellcheck="false" autocomplete="off">
+        </label>
+        <button class="button primary" type="submit">切换</button>
+        <button class="button secondary" id="refresh" type="button">刷新</button>
+      </form>
+    </div>
+
+    <section class="panel p-5 md:p-6" id="nodes" aria-labelledby="nodes-title">
+      <div class="mb-4 flex items-center justify-between gap-4">
+        <h2 class="text-lg font-bold" id="nodes-title">集群概览</h2>
+        <p class="text-sm text-[#42645a]" id="node-count"></p>
+      </div>
+      <p class="text-sm text-[#42645a]" id="nodes-state" role="status">正在加载节点…</p>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" id="nodes-list"></ul>
+    </section>
+
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div class="min-w-0 space-y-6">
+        <section class="panel overflow-hidden" id="pods" aria-labelledby="pods-title">
+          <div class="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div>
+              <h2 class="text-lg font-bold" id="pods-title">Pod 监控</h2>
+              <p class="mt-1 text-sm text-[#42645a]" data-namespace></p>
+            </div>
+            <form id="search-form" class="flex items-center gap-2">
+              <input class="field min-w-0 text-sm sm:w-44" id="pod-name" aria-label="Pod 名称" placeholder="按 Pod 名称搜索" type="search">
+              <button class="button secondary shrink-0" type="submit">搜索</button>
+            </form>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-[#f4f8f6] text-[#42645a]">
+                <tr><th scope="col">名称</th><th scope="col">状态</th><th scope="col">Pod IP</th><th scope="col">节点</th><th scope="col">重启次数</th></tr>
+              </thead>
+              <tbody id="pods-list"></tbody>
+            </table>
+          </div>
+          <p class="p-5 text-sm text-[#42645a]" id="pods-state" role="status">正在加载 Pod…</p>
+        </section>
+
+        <section class="panel overflow-hidden" id="apps" aria-labelledby="apps-title">
+          <div class="p-5">
+            <h2 class="text-lg font-bold" id="apps-title">应用管理</h2>
+            <p class="mt-1 text-sm text-[#42645a]" data-namespace></p>
+            <p class="mt-3 break-words text-sm" id="app-feedback" role="status" hidden></p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-[#f4f8f6] text-[#42645a]">
+                <tr><th scope="col">应用</th><th scope="col">镜像</th><th scope="col">期望 / 就绪</th><th scope="col">Phase</th><th scope="col">操作</th></tr>
+              </thead>
+              <tbody id="apps-list"></tbody>
+            </table>
+          </div>
+          <p class="p-5 text-sm text-[#42645a]" id="apps-state" role="status">正在加载应用…</p>
+        </section>
+      </div>
+
+      <section class="panel p-5" id="publish" aria-labelledby="publish-title">
+        <h2 class="text-lg font-bold" id="publish-title">发布新应用</h2>
+        <p class="mt-1 text-sm text-[#42645a]" data-namespace></p>
+        <form id="publish-form" class="mt-5 space-y-4">
+          <label class="block text-sm font-semibold">应用名
+            <input class="field mt-1" name="name" placeholder="feed-service" required maxlength="253"
+              pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)*">
+          </label>
+          <label class="block text-sm font-semibold">容器镜像
+            <input class="field mt-1" name="image" placeholder="nginx:1.28" required pattern="\S+">
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-sm font-semibold">副本数
+              <input class="field mt-1" name="replicas" type="number" min="0" max="2147483647" value="1" required>
+            </label>
+            <label class="text-sm font-semibold">容器端口
+              <input class="field mt-1" name="port" type="number" min="1" max="65535" value="8080" required>
+            </label>
+          </div>
+          <label class="block text-sm font-semibold">环境变量
+            <textarea class="field mt-1 font-mono text-sm" name="env" rows="3" placeholder="LOG_LEVEL=info"
+              aria-describedby="env-help" spellcheck="false"></textarea>
+          </label>
+          <p class="text-xs text-[#42645a]" id="env-help">选填，每行一个 NAME=VALUE。</p>
+          <button class="button primary w-full" type="submit">发布应用</button>
+          <p class="break-words text-sm" id="publish-feedback" role="status" hidden></p>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="scale-dialog" aria-labelledby="scale-title" class="panel m-auto w-[calc(100%-2rem)] max-w-md p-6">
+    <h2 class="text-lg font-bold" id="scale-title">扩缩容</h2>
+    <p class="mt-1 break-all text-sm text-[#42645a]" id="scale-target"></p>
+    <form id="scale-form" class="mt-5 space-y-4">
+      <label class="block text-sm font-semibold">期望副本数
+        <input class="field mt-1" name="replicas" type="number" min="0" max="2147483647" required autofocus>
+      </label>
+      <p class="break-words text-sm" id="scale-feedback" role="status" hidden></p>
+      <div class="flex justify-end gap-2">
+        <button class="button secondary" id="scale-cancel" type="button">取消</button>
+        <button class="button primary" type="submit">确认扩缩容</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const scopeForm = byId('scope-form');
+    const publishForm = byId('publish-form');
+    const scaleForm = byId('scale-form');
+    const scaleDialog = byId('scale-dialog');
+    const reads = new Map();
+    const deleting = new Set();
+    let namespace = 'default';
+    let podSearch = '';
+    let scaleTarget;
+
+    const namespacePath = (scope) => '/api/v1/namespaces/' + encodeURIComponent(scope);
+    const appPath = (scope, name) => namespacePath(scope) + '/apps/' + encodeURIComponent(name);
+
+    async function api(path, { method = 'GET', body, signal } = {}) {
+      const response = await fetch(path, {
+        method,
+        signal,
+        cache: 'no-store',
+        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.code !== 0) {
+        throw new Error(result?.message || '请求失败（HTTP ' + response.status + '）');
+      }
+      return result.data;
+    }
+
+    function element(tag, content, classes) {
+      const node = document.createElement(tag);
+      if (content !== undefined) node.textContent = content;
+      if (classes) node.className = classes;
+      return node;
+    }
+
+    function message(id, content, error = false) {
+      const node = byId(id);
+      if (node.textContent !== content) node.textContent = content;
+      node.classList.toggle('error', error);
+      node.hidden = !content;
+    }
+
+    function badge(status) {
+      let classes = 'badge';
+      if (['Ready', 'Running', 'Available', 'Succeeded'].includes(status)) classes += ' good';
+      if (['Pending', 'Progressing', 'Deploying'].includes(status)) classes += ' waiting';
+      if (['NotReady', 'Failed', 'Degraded'].includes(status)) classes += ' bad';
+      return element('span', status || '待同步', classes);
+    }
+
+    function nodeCard(node) {
+      const card = element('li', undefined, 'rounded-xl border border-[#dbe8e1] bg-[#f8fbf9] p-4');
+      const heading = element('div', undefined, 'flex items-start justify-between gap-3');
+      heading.append(element('h3', node.name, 'min-w-0 break-all font-semibold'), badge(node.status));
+      const stats = element('dl', undefined, 'mt-4 grid grid-cols-2 gap-3 text-sm');
+      for (const [label, value] of [['CPU 容量', node.capacity?.cpu], ['内存容量', node.capacity?.memory]]) {
+        const stat = element('div');
+        stat.append(element('dt', label, 'text-[#42645a]'), element('dd', value ?? '—', 'mt-1 font-mono font-semibold'));
+        stats.append(stat);
+      }
+      card.append(heading, stats);
+      return card;
+    }
+
+    function tableRow(...values) {
+      const row = element('tr', undefined, 'hover:bg-[#f8fbf9]');
+      for (const value of values) {
+        const cell = element('td', undefined, 'align-middle');
+        cell.append(value);
+        row.append(cell);
+      }
+      return row;
+    }
+
+    function appRow(app, scope) {
+      const actions = element('div', undefined, 'flex gap-2 whitespace-nowrap');
+      const scale = element('button', '扩缩容', 'button secondary');
+      const remove = element('button', '删除', 'button secondary error');
+      const path = appPath(scope, app.name);
+      scale.type = remove.type = 'button';
+      scale.addEventListener('click', () => {
+        if (deleting.has(path)) return;
+        scaleTarget = { name: app.name, scope, path };
+        byId('scale-target').textContent = scope + ' / ' + app.name;
+        scaleForm.elements.replicas.value = app.replicas;
+        message('scale-feedback', '');
+        scaleDialog.showModal();
+      });
+      remove.addEventListener('click', async () => {
+        if (deleting.has(path) || !window.confirm('删除 ' + scope + ' / ' + app.name + '？')) return;
+        deleting.add(path);
+        scale.disabled = remove.disabled = true;
+        message('app-feedback', '');
+        try {
+          await api(path, { method: 'DELETE' });
+          if (scope === namespace) {
+            message('app-feedback', '已提交删除 ' + app.name + '。');
+            loadApps();
+          }
+        } catch (error) {
+          if (scope === namespace) message('app-feedback', error.message, true);
+        } finally {
+          deleting.delete(path);
+          scale.disabled = remove.disabled = false;
+        }
+      });
+      actions.append(scale, remove);
+      return tableRow(
+        element('span', app.name, 'break-all font-semibold'),
+        element('span', app.image, 'break-all font-mono text-xs'),
+        app.replicas + ' / ' + app.readyReplicas,
+        badge(app.phase),
+        actions
+      );
+    }
+
+    async function load(id, path, render, empty, reset = false) {
+      const previous = reads.get(id);
+      previous?.controller.abort();
+      const controller = new AbortController();
+      const list = byId(id + '-list');
+      const keepList = !reset && previous?.path === path;
+      const read = { controller, path, snapshot: keepList ? previous.snapshot : undefined };
+      reads.set(id, read);
+      if (!keepList) list.replaceChildren();
+      if (!list.childElementCount) message(id + '-state', '正在加载…');
+
+      try {
+        const items = await api(path, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const snapshot = JSON.stringify(items);
+        if (snapshot !== read.snapshot) {
+          list.replaceChildren(...items.map(render));
+        }
+        read.snapshot = snapshot;
+        if (id === 'nodes') {
+          byId('node-count').textContent = items.filter((node) => node.status === 'Ready').length +
+            ' / ' + items.length + ' 个节点就绪';
+        }
+        message(id + '-state', items.length ? '' : empty);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        message(id + '-state', '加载失败：' + error.message, true);
+      }
+    }
+
+    function loadPods(reset) {
+      const query = podSearch ? '?' + new URLSearchParams({ name: podSearch }) : '';
+      return load('pods', namespacePath(namespace) + '/pods' + query, (pod) => tableRow(
+        element('span', pod.name, 'break-all font-semibold'), badge(pod.status),
+        pod.podIP || '—', pod.nodeName || '—', String(pod.restartCount)
+      ), podSearch ? '未找到匹配的 Pod。' : '此 Namespace 暂无 Pod。', reset);
+    }
+
+    function loadApps(reset) {
+      const scope = namespace;
+      return load('apps', namespacePath(scope) + '/apps', (app) => appRow(app, scope), '此 Namespace 暂无应用。', reset);
+    }
+
+    function refresh() {
+      return Promise.all([
+        load('nodes', '/api/v1/nodes', nodeCard, '暂无节点。'),
+        loadPods(),
+        loadApps()
+      ]);
+    }
+
+    function showNamespace() {
+      for (const label of document.querySelectorAll('[data-namespace]')) label.textContent = 'Namespace / ' + namespace;
+    }
+
+    scopeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      namespace = byId('namespace').value;
+      showNamespace();
+      message('app-feedback', '');
+      message('publish-feedback', '');
+      loadPods(true);
+      loadApps(true);
+    });
+    byId('search-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      podSearch = byId('pod-name').value.trim();
+      loadPods(true);
+    });
+    byId('pod-name').addEventListener('input', (event) => {
+      if (!event.target.value && podSearch) {
+        podSearch = '';
+        loadPods(true);
+      }
+    });
+    byId('refresh').addEventListener('click', refresh);
+
+    publishForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const scope = namespace;
+      const fields = new FormData(publishForm);
+      for (const control of publishForm.elements) control.disabled = true;
+      message('publish-feedback', '');
+      try {
+        const env = fields.get('env').split(/\r?\n/).filter((line) => line.trim()).map((line) => {
+          const separator = line.indexOf('=');
+          const name = separator < 0 ? '' : line.slice(0, separator).trim();
+          if (!name || /\s/.test(name)) throw new Error('环境变量必须使用 NAME=VALUE 格式。');
+          return { name, value: line.slice(separator + 1) };
+        });
+        await api(namespacePath(scope) + '/apps', {
+          method: 'POST',
+          body: {
+            name: fields.get('name'),
+            image: fields.get('image'),
+            replicas: Number(fields.get('replicas')),
+            port: Number(fields.get('port')),
+            env
+          }
+        });
+        publishForm.reset();
+        message('publish-feedback', '已提交到 ' + scope + '，等待部署。');
+        if (scope === namespace) loadApps();
+      } catch (error) {
+        message('publish-feedback', error.message, true);
+      } finally {
+        for (const control of publishForm.elements) control.disabled = false;
+      }
+    });
+
+    const scaleCancel = byId('scale-cancel');
+    scaleCancel.addEventListener('click', () => scaleDialog.close());
+    scaleDialog.addEventListener('cancel', (event) => {
+      if (scaleCancel.disabled) event.preventDefault();
+    });
+    scaleForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const submit = scaleForm.querySelector('[type="submit"]');
+      const { name, scope, path } = scaleTarget;
+      submit.disabled = scaleCancel.disabled = true;
+      message('scale-feedback', '');
+      try {
+        await api(path + '/scale', {
+          method: 'PATCH',
+          body: { replicas: scaleForm.elements.replicas.valueAsNumber }
+        });
+        scaleDialog.close();
+        if (scope === namespace) {
+          message('app-feedback', '已更新 ' + name + ' 的期望副本数。');
+          loadApps();
+        }
+      } catch (error) {
+        message('scale-feedback', error.message, true);
+      } finally {
+        submit.disabled = scaleCancel.disabled = false;
+      }
+    });
+
+    showNamespace();
+    refresh();
+    setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 15000);
+  </script>
+</body>
+</html>

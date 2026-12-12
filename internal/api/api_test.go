@@ -19,6 +19,27 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
+func TestConsoleRoutes(t *testing.T) {
+	router := NewRouter(nil, nil)
+	for _, path := range []string{"/", "/ui"} {
+		t.Run(path, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+			}
+			if got := response.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+				t.Errorf("Content-Type = %q", got)
+			}
+			for _, marker := range []string{`<title>KubePilot 控制台</title>`, `id="nodes"`, `id="pods"`, `id="apps"`, `id="publish"`} {
+				if !strings.Contains(response.Body.String(), marker) {
+					t.Errorf("page missing %q", marker)
+				}
+			}
+		})
+	}
+}
+
 func TestAppRoutesValidationAndProbes(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = corev1.AddToScheme(scheme)

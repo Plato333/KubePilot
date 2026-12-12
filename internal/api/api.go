@@ -84,31 +84,6 @@ type Handler struct {
 	ready   func() bool
 }
 
-func NewRouter(s AppService, ready func() bool) *gin.Engine {
-	gin.SetMode(gin.ReleaseMode)
-	r := gin.New()
-	r.Use(gin.Recovery())
-	h := &Handler{service: s, ready: ready}
-	r.GET("/healthz", func(c *gin.Context) { success(c, http.StatusOK, "healthy", gin.H{"status": "ok"}) })
-	r.GET("/readyz", func(c *gin.Context) {
-		if ready == nil || !ready() {
-			failure(c, http.StatusServiceUnavailable, "manager cache is not ready")
-			return
-		}
-		success(c, http.StatusOK, "ready", gin.H{"status": "ok"})
-	})
-	v1 := r.Group("/api/v1")
-	v1.GET("/nodes", h.nodes)
-	v1.GET("/namespaces/:namespace/pods", h.pods)
-	apps := v1.Group("/namespaces/:namespace/apps")
-	apps.POST("", h.createApp)
-	apps.GET("", h.listApps)
-	apps.GET("/:name", h.getApp)
-	apps.PATCH("/:name/scale", h.scaleApp)
-	apps.DELETE("/:name", h.deleteApp)
-	return r
-}
-
 func (h *Handler) nodes(c *gin.Context) {
 	items, err := h.service.Nodes(c.Request.Context())
 	if err != nil {
