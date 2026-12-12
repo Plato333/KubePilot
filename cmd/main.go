@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
@@ -16,6 +20,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"kubepilot.io/kubepilot/internal/api"
+	"kubepilot.io/kubepilot/internal/service"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -201,9 +207,38 @@ func main() {
 		os.Exit(1)
 	}
 
-	setupLog.Info("Starting manager")
-	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
-		setupLog.Error(err, "Failed to run manager")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	managerErr := make(chan error, 1)
+	go func() { managerErr <- mgr.Start(ctx) }()
+	if !mgr.GetCache().WaitForCacheSync(ctx) {
+		setupLog.Error(ctx.Err(), "Manager cache failed to sync")
 		os.Exit(1)
+	}
+	cacheReady := true
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	server := &http.Server{Addr: addr, Handler: api.NewRouter(service.New(mgr.GetClient()), func() bool { return cacheReady && ctx.Err() == nil }), ReadHeaderTimeout: 5 * time.Second}
+	httpErr := make(chan error, 1)
+	go func() { setupLog.Info("Starting HTTP API", "address", addr); httpErr <- server.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+	case err := <-managerErr:
+		if err != nil {
+			setupLog.Error(err, "Manager stopped")
+		}
+		stop()
+	case err := <-httpErr:
+		if err != nil && err != http.ErrServerClosed {
+			setupLog.Error(err, "HTTP server stopped")
+		}
+		stop()
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		setupLog.Error(err, "HTTP server shutdown failed")
 	}
 }

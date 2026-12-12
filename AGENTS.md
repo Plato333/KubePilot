@@ -13,7 +13,8 @@
 
 ## 代码生成与资源协调
 
-- 修改 App API 类型或相关 Kubebuilder 标记后，运行 `make generate` 生成 DeepCopy 代码，运行 `make manifests` 生成 CRD 和 RBAC 清单。RBAC 规则通过 Controller 中的 `+kubebuilder:rbac` 标记声明。生成文件随源定义更新，禁止手工维护第二套生成结果。
+- 当前开发环境为 Windows。修改 App API 类型或相关 Kubebuilder 标记后，直接调用 `bin/controller-gen object paths="./..."` 生成 DeepCopy 代码，并调用 `bin/controller-gen rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases` 生成 CRD 和 RBAC 清单，替代 `make generate` / `make manifests`。RBAC 规则通过 Controller 中的 `+kubebuilder:rbac` 标记声明。生成文件随源定义更新，禁止手工维护第二套生成结果。
+- Windows 下单元测试按包执行，并排除依赖 Linux envtest 的包；需要完整 Linux 验证时，通过 Docker 或 WSL 运行。
 - App Controller 必须通过 `For` 监听 App，并通过 `Owns` 监听 Deployment 和 Service。创建两种下游资源时都要设置指向 App 的 Controller OwnerReference，供事件映射和垃圾回收使用。监听过滤规则须保留 Deployment 状态更新事件。
 - Reconcile 以最新资源状态为依据，校验并规范化 App Spec，幂等创建或修复 Deployment 和 ClusterIP Service，再从 Deployment 状态同步 App Status。App 不存在时正常结束，子资源缺失时按期望状态重建。仅在配置或状态变化时写入，更新 Service 时保留 Kubernetes 分配的 ClusterIP 等字段。临时错误交由 controller-runtime 重试。
 
