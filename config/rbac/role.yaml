@@ -7,24 +7,46 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - services
+  - nodes
+  - pods
   verbs:
   - get
   - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - services
+  verbs:
+  - create
+  - get
+  - list
+  - update
   - watch
 - apiGroups:
   - apps
   resources:
   - deployments
   verbs:
+  - create
   - get
   - list
+  - update
   - watch
 - apiGroups:
   - apps.kubepilot.io
   resources:
   - apps
   verbs:
+  - create
+  - delete
   - get
   - list
+  - update
   - watch
+- apiGroups:
+  - apps.kubepilot.io
+  resources:
+  - apps/status
+  verbs:
+  - update
