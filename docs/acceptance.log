@@ -1,0 +1,80 @@
+KubePilot acceptance 2026-12-12 Asia/Shanghai (+08:00)
+kind v0.33.0, kubepilot-dev, Kubernetes v1.37.0, Docker Desktop 4.99.0
+customresourcedefinition.apiextensions.k8s.io/apps.apps.kubepilot.io condition met
+Image kubepilot:dev sha256:cb0997706c4eac4cbdc0579fcb599ece3ef5728cd0555199a20d10fca52ca091
+Image configuration: 65532:65532 linux/amd64
+
+--- PRD 11.5 ---
+Waiting for deployment "kubepilot-controller-manager" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "kubepilot-controller-manager" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "kubepilot-controller-manager" rollout to finish: 0 of 1 updated replicas are available...
+deployment "kubepilot-controller-manager" successfully rolled out
+NAME                                           READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/kubepilot-controller-manager   1/1     1            1           72m
+
+NAME                                                READY   STATUS    RESTARTS   AGE
+pod/kubepilot-controller-manager-6bf7fcc558-sx29l   1/1     Running   0          12s
+
+NAME                                                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+service/kubepilot-api                                  ClusterIP   10.96.201.126   <none>        8080/TCP   20m
+service/kubepilot-controller-manager-metrics-service   ClusterIP   10.96.10.77     <none>        8443/TCP   72m
+Gin /healthz HTTP 200 {"status":"ok"}
+Manager /healthz HTTP 200 ok
+Gin /readyz HTTP 200 {"status":"ok"}
+Manager /readyz HTTP 200 ok
+API Ready nodes kubepilot-dev-control-plane
+namespace/kubepilot-e2e-428830 created
+PASS 1 POST HTTP 202, App Running 2/2, ClusterIP 10.96.206.178, Pods acceptance-app-5b748df9b5-nwcg6, acceptance-app-5b748df9b5-m8tfq
+PASS 2 PATCH HTTP 200, Deployment and App Ready 2 -> 4
+deployment.apps "acceptance-app" deleted from kubepilot-e2e-428830 namespace
+PASS 3 Deployment UID 524bd1fc-4333-46f2-a73b-b9de1b286bb6 -> 7863cac5-1709-47b0-89c8-2564cb601023, Ready 4/4
+service "acceptance-app" deleted from kubepilot-e2e-428830 namespace
+PASS 4 Service UID 4cc038a8-1779-4cec-919e-baff1aefb266 -> d82592e3-cb03-491a-8334-558a11e14543, ClusterIP 10.96.94.114
+deployment.apps/acceptance-app patched
+Waiting for deployment "acceptance-app" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 3 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 3 out of 4 new replicas have been updated...
+Waiting for deployment "acceptance-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "acceptance-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "acceptance-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "acceptance-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "acceptance-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "acceptance-app" rollout to finish: 3 of 4 updated replicas are available...
+deployment "acceptance-app" successfully rolled out
+pod "acceptance-app-854b868dff-66mqw" deleted from kubepilot-e2e-428830 namespace
+OBSERVED 5 Pod acceptance-app-854b868dff-66mqw deleted, Deployment Ready 3/4, App Degraded 3/4
+PASS 5 replacement Ready, App Running 4/4
+PASS 6 DELETE HTTP 200, App GET HTTP 404, Deployment, Service and Pods removed
+deployment "acceptance-app" successfully rolled out
+OBSERVED 7 successful Reconcile ed3ef320-6785-4043-ad35-379fa71996cd on trigger 1, App RV 6779 (annotation only), Deployment RV 6777, Service RV 6736
+OBSERVED 7 successful Reconcile f07b756e-3d21-4309-887d-b39d106f92d1 on trigger 2, App RV 6783 (annotation only), Deployment RV 6777, Service RV 6736
+OBSERVED 7 successful Reconcile 77182842-08ca-446b-bed9-6b6fbc2ad42b on trigger 3, App RV 6785 (annotation only), Deployment RV 6777, Service RV 6736
+PASS 7 three successful Reconciles, child UIDs and resourceVersions stable, App status stable
+namespace "kubepilot-e2e-428830" deleted
+
+--- PRD 8.3 Feed backend ---
+Feed App POST HTTP 202
+deployment "feed-backend" successfully rolled out
+service/feed-backend ClusterIP 10.96.213.58 8080/TCP
+pod/feed-backend-54f9888f6-lsvvd 1/1 Running 0
+2026/12/12 08:06:01Z Redis connected (cache enabled)
+2026/12/12 08:06:01Z RabbitMQ connected
+2026/12/12 08:06:01Z Server is running on port 8080
+Feed GET HTTP 200; Running 1/1
+ClusterIP /healthz {"status":"ok"} HTTP 200
+Feed DELETE HTTP 200
+namespace "kubepilot-feed-check" deleted
+
+--- Other verification ---
+Windows: go vet ./... and applicable per-package go test -count=1 passed.
+Linux: go vet ./... and go test -count=1 ./... with envtest v1.37.0 passed.
+Kubernetes server dry-run passed for config/manager and config/default.
+
+Existing kind e2e suite (isolated cluster, CERT_MANAGER_INSTALL_SKIP=true)
+--- PASS: TestE2E (134.56s)
+ok  	kubepilot.io/kubepilot/test/e2e	134.565s
+Final kubepilot-dev: KubePilot Pod 1/1 Running; Gin /readyz HTTP 200; Manager /readyz HTTP 200.

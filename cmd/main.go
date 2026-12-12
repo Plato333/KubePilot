@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -119,7 +120,7 @@ func main() {
 
 	webhookServer := webhook.NewServer(webhookServerOptions)
 
-	// Metrics endpoint is enabled in 'config/default/kustomization.yaml'. The Metrics options configure the server.
+	// The default Kustomize overlay enables the metrics endpoint.
 	// More info:
 	// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.0/pkg/metrics/server
 	// - https://book.kubebuilder.io/reference/metrics.html
@@ -191,15 +192,20 @@ func main() {
 		setupLog.Error(err, "Failed to set up health check")
 		os.Exit(1)
 	}
-	if err := mgr.AddReadyzCheck("readyz", func(req *http.Request) error {
-		for _, resource := range []client.Object{&appsv1alpha1.App{}, &appsv1.Deployment{}, &corev1.Service{}} {
-			informer, err := mgr.GetCache().GetInformer(req.Context(), resource, cache.BlockUntilSynced(false))
-			if err != nil {
-				return err
-			}
-			if !informer.HasSynced() {
-				return fmt.Errorf("waiting for %T cache to sync", resource)
-			}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// Register the informers before waiting for sync so startup also covers empty clusters.
+	for _, resource := range []client.Object{&appsv1alpha1.App{}, &appsv1.Deployment{}, &corev1.Service{}, &corev1.Node{}, &corev1.Pod{}} {
+		if _, err := mgr.GetCache().GetInformer(ctx, resource, cache.BlockUntilSynced(false)); err != nil {
+			setupLog.Error(err, "Failed to register cache informer", "resource", fmt.Sprintf("%T", resource))
+			os.Exit(1)
+		}
+	}
+	var cacheReady atomic.Bool
+	ready := func() bool { return cacheReady.Load() && ctx.Err() == nil }
+	if err := mgr.AddReadyzCheck("readyz", func(_ *http.Request) error {
+		if !ready() {
+			return fmt.Errorf("waiting for Manager cache to sync")
 		}
 		return nil
 	}); err != nil {
@@ -207,29 +213,26 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	managerErr := make(chan error, 1)
-	go func() { managerErr <- mgr.Start(ctx) }()
+	go func() {
+		if err := mgr.Start(ctx); err != nil {
+			setupLog.Error(err, "Manager stopped")
+		}
+		stop()
+	}()
 	if !mgr.GetCache().WaitForCacheSync(ctx) {
 		setupLog.Error(ctx.Err(), "Manager cache failed to sync")
 		os.Exit(1)
 	}
-	cacheReady := true
+	cacheReady.Store(true)
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"
 	}
-	server := &http.Server{Addr: addr, Handler: api.NewRouter(service.New(mgr.GetClient()), func() bool { return cacheReady && ctx.Err() == nil }), ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Addr: addr, Handler: api.NewRouter(service.New(mgr.GetClient()), ready), ReadHeaderTimeout: 5 * time.Second}
 	httpErr := make(chan error, 1)
 	go func() { setupLog.Info("Starting HTTP API", "address", addr); httpErr <- server.ListenAndServe() }()
 	select {
 	case <-ctx.Done():
-	case err := <-managerErr:
-		if err != nil {
-			setupLog.Error(err, "Manager stopped")
-		}
-		stop()
 	case err := <-httpErr:
 		if err != nil && err != http.ErrServerClosed {
 			setupLog.Error(err, "HTTP server stopped")
