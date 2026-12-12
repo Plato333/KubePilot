@@ -1,0 +1,8 @@
+apiVersion: apps.kubepilot.io/v1alpha1
+kind: App
+metadata:
+  labels:
+    app.kubernetes.io/name: kubepilot
+    app.kubernetes.io/managed-by: kustomize
+  name: app-sample
+spec: {}
